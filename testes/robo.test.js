@@ -1,0 +1,81 @@
+'use strict';
+const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const { triar } = require('../robo/triagem.js');
+const { comparar, doHistorico, daSituacao } = require('../robo/mudancas.js');
+const { limpar, legivel, resumir } = require('../robo/texto.js');
+const { semRepetir } = require('../robo/atualizar.js');
+const sanepar = require('../robo/fontes/sanepar.js');
+const { montar, mensagem } = require('../robo/email.js');
+
+test('triagem aceita o que é da área', () => {
+  const casos = [
+    ['Prestação de serviços de SOC (Security Operations Center) e SIEM', 'ciber'], ['Aquisição de solução tipo firewall (NGFW)', 'ciber'], ['Testes de Intrusão (Pentest)', 'ciber'], ['LICENCA DE USO DE SOFTWARE antivirus', 'ciber'],
+    ['Registro de Preços para a contratação de serviço de segurança da informação', 'seginfo'], ['Certificado digital e-CPF A3', 'seginfo'], ['CONTRATAÇÃO DE LINK DE INTERNET.', 'redes'], ['Materiais para instalações de REDE LOGICA', 'redes'], ['Expansão da infraestrutura de rede de dados', 'redes'],
+  ];
+  for (const [t, a] of casos) { const r = triar(t); assert.ok(r?.areas.includes(a) && r.foco === 'principal', t); }
+});
+test('triagem recusa o que só cita a palavra', () => {
+  for (const t of ['Serviços de transporte escolar de alunos da rede municipal de ensino', 'Material para manutenção da rede elétrica', 'Aquisição de livros', 'Manutenção da rede de distribuição de água', 'Contratação de shows'])
+    assert.equal(triar(t, [{ descricao: 'Item qualquer com wi-fi', valor: 10 }]), null, t);
+});
+test('triagem separa compra mista', () => {
+  assert.equal(triar('Aquisição de equipamentos de informática', [{ descricao: 'Notebook', valor: 900 }, { descricao: 'Switch 24 portas', valor: 100 }]).foco, 'mista');
+  assert.equal(triar('Aquisição de equipamentos', [{ descricao: 'Firewall', valor: 900 }]).foco, 'principal');
+  assert.equal(triar('Locação de sistema web integrado de gestão pública municipal, com armazenamento e segurança da informação').foco, 'mista');
+});
+test('assunto que só aparece no fim do objeto é compra mista', () => {
+  assert.equal(triar('Locação de veículos elétricos e carregadores, com acesso à internet').foco, 'mista');
+  assert.equal(triar('Prestação de serviços gerais ' + 'de apoio administrativo '.repeat(12) + 'e acesso à internet').foco, 'mista');
+});
+test('o mesmo pregão em dois portais aparece uma vez', () => {
+  const l = (fonte, id, mais) => ({ fonte, id, uf: 'PR', cidade: 'Curitiba', numero: '165426/2026', situacao: 'aberta', data: '2027-01-11T09:00:00', objeto: 'x' + id, arquivos: [], ...mais });
+  assert.deepEqual(semRepetir([l('sanepar', 's'), l('pncp', 'p')]).map((x) => x.id), ['p']);
+  assert.equal(semRepetir([l('pncp', 'a'), l('pncp', 'b')]).length, 2);
+});
+test('lê a lista e o detalhe da Sanepar', () => {
+  const [l] = sanepar.lerLista('<tr><td><a href="/licitacao/detalhe/1654/26">1654/26</a></td><td>SERV. REDE</td><td>Pregão</td><td>19/11/2026</td><td>11/01/2027 às 09h00</td></tr>', 'aberta');
+  assert.equal(l.data, '2027-01-11T09:00:00'); assert.equal(l.numero, '165426/2026');
+  sanepar.lerDetalhe('<span class="sli-info-label"> Objeto </span> <span class="sli-info-value">MANUTEN&Ccedil;AO</span><a href="/licitacao/arquivo/9" x> ANEXOIITR165426 </a>'.replace('&Ccedil;', '&#199;'), l);
+  assert.equal(l.objeto, 'MANUTENÇAO'); assert.equal(l.arquivos[0].tipo, 'Termo de Referência');
+});
+test('compara duas leituras', () => {
+  const a = { situacao: 'aberta', data: '2027-01-10T09:00:00', objeto: 'x', valor: 1, arquivos: [] }, tipos = (b) => comparar(a, { ...a, ...b }, 'q').map((e) => e.tipo);
+  assert.deepEqual(tipos({}), []);
+  assert.deepEqual(tipos({ data: '2027-01-20T09:00:00' }), ['adiada']);
+  assert.deepEqual(tipos({ data: '2027-01-05T09:00:00' }), ['antecipada']);
+  assert.deepEqual(tipos({ situacao: 'revogada' }), ['revogada']);
+  assert.deepEqual(tipos({ situacao: 'suspensa', valor: 2 }), ['suspensa', 'editada']);
+  assert.deepEqual(comparar({ ...a, situacao: 'suspensa' }, a, 'q').map((e) => e.tipo), ['retomada']);
+});
+test('lê a justificativa do histórico', () => {
+  const h = (justificativa, tipoLogManutencao = 1) => ({ justificativa, tipoLogManutencao, categoriaLogManutencao: 1, logManutencaoDataInclusao: '2026-12-01T08:00:00' });
+  assert.deepEqual(doHistorico([h(null, 0), h('Suspende-se o certame'), h('Prorrogação do prazo'), h('Ajuste no edital')]).map((e) => e.tipo), ['suspensa', 'adiada', 'editada']);
+});
+test('suspensa sem justificativa vira evento', () => {
+  const e = [{ quando: '2026-12-01T08:00:00', tipo: 'editada', texto: 'x', oficial: true }];
+  assert.equal(daSituacao({ situacao: 'suspensa' }, e)[0].quando, e[0].quando);
+  assert.deepEqual(daSituacao({ situacao: 'aberta' }, e), []);
+  assert.deepEqual(daSituacao({ situacao: 'suspensa' }, [{ tipo: 'suspensa', quando: 'a' }]), []);
+});
+test('limpa e resume o objeto', () => {
+  assert.equal(limpar('[Portal de Compras Públicas] -  Aquisição  de switch'), 'Aquisição de switch');
+  assert.equal(legivel('CONTRATAÇÃO DE LINK DE INTERNET PARA TI'), 'Contratação de link de internet para TI');
+  assert.ok(resumir('Contratação de empresa especializada para ' + 'fornecimento de firewall '.repeat(30)).length <= 232);
+});
+test('boletim escapa HTML e a mensagem não quebra cabeçalho', () => {
+  const l = { id: 'a', foco: 'principal', situacao: 'aberta', data: '2027-01-02T09:00:00', resumo: '<script>x</script>', orgao: 'O', cidade: 'C', uf: 'PR', areas: ['redes'], valor: 1, arquivos: [], pagina: 'https://pncp.gov.br/' };
+  const b = montar({ licitacoes: [l], rodada: { novas: ['a'], mudancas: [] }, atualizado: '2026-12-30T08:00:00' }, '2026-12-30T08:00:00');
+  assert.ok(!b.html.includes('<script>') && b.html.includes('É esta semana'));
+  assert.equal(mensagem(b, 'a@b.c', 'a@b.c').split('\r\n\r\n')[0].split('\r\n').length, 7);
+});
+test('nenhum e-mail pessoal nos arquivos públicos', () => {
+  const raiz = path.join(__dirname, '..'), ok = /@(users\.noreply\.github\.com|b\.c)$|^(checkout|setup-node)@v\d|@panthera-pregao/;
+  for (const a of ['index.html', 'README.md', 'js/app.js', 'robo/email.js', 'robo/atualizar.js', '.github/workflows/atualizar.yml'])
+    for (const [e] of fs.readFileSync(path.join(raiz, a), 'utf8').matchAll(/[\w.+-]+(\[bot\])?@[\w-]+(\.[\w-]+)*/g)) assert.ok(ok.test(e), `${a}: ${e}`);
+});
+test('dados gravados estão inteiros', () => {
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '../dados/licitacoes.json'), 'utf8'));
+  assert.ok(d.licitacoes.length > 20);
+  assert.equal(new Set(d.licitacoes.map((l) => l.id)).size, d.licitacoes.length);
+  for (const l of d.licitacoes) { assert.ok(l.resumo && l.orgao && l.areas.length, l.id); for (const u of [l.pagina, ...l.arquivos.map((a) => a.url)]) assert.match(u, /^https?:\/\//); }
+});

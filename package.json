@@ -1,0 +1,14 @@
+{
+  "name": "panthera-pregao",
+  "version": "1.0.0",
+  "description": "Radar de licitações públicas de cibersegurança, segurança da informação e redes, com dados do PNCP",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "teste": "node --test \"testes/*.test.js\"",
+    "atualizar": "node --dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=2000 robo/atualizar.js",
+    "previa-email": "node robo/email.js --previa",
+    "servir": "node servidor.js"
+  }
+}
