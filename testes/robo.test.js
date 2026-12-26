@@ -79,3 +79,9 @@ test('dados gravados estão inteiros', () => {
   assert.equal(new Set(d.licitacoes.map((l) => l.id)).size, d.licitacoes.length);
   for (const l of d.licitacoes) { assert.ok(l.resumo && l.orgao && l.areas.length, l.id); for (const u of [l.pagina, ...l.arquivos.map((a) => a.url)]) assert.match(u, /^https?:\/\//); }
 });
+
+test('arruma nome de órgão em maiúsculas', () => {
+  const { nomeProprio } = require('../robo/texto.js');
+  assert.equal(nomeProprio('COORDENAçãO GERAL DE LOGISTICA'), 'Coordenação Geral de Logistica');
+  assert.equal(nomeProprio('Banco do Estado de Sergipe'), 'Banco do Estado de Sergipe');
+});

@@ -10,7 +10,7 @@ Radar de licitações públicas de cibersegurança, segurança da informação e
 - `robo/mudancas.js` compara cada leitura com a anterior e lê o histórico oficial: adiada, antecipada, suspensa, revogada, anulada, retomada e editada.
 - `robo/email.js` envia o boletim depois de cada leitura.
 - `dados/licitacoes.json` é o resultado. `dados/fora.json` guarda o que já foi recusado, para não ler de novo.
-- A página é estática e sem rastreio. As licitações salvas ficam só no navegador.
+- A página é estática e sem rastreio. As licitações salvas e as excluídas ficam só no navegador de cada pessoa.
 
 ## E-mail
 

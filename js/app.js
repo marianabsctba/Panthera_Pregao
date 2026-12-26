@@ -7,7 +7,7 @@ const TIPOS = {
 const TELAS = [
   ['Monitorar', [['panorama', 'Panorama', 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z'], ['semana', 'Esta semana', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['mudancas', 'Mudanças', 'M4 8h13l-3-3M20 16H7l3 3']]],
   ['Licitações', [['todas', 'Todas', 'M5 6h14M5 12h14M5 18h14'], ['ciber', AREAS.ciber, 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6z'], ['seginfo', 'Seg. da informação', 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3'], ['redes', AREAS.redes, 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4']]],
-  ['Meu', [['salvas', 'Salvas', 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z'], ['sobre', 'Como funciona', 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01']]],
+  ['Meu', [['salvas', 'Salvas', 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z'], ['excluidas', 'Excluídas', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'], ['sobre', 'Como funciona', 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01']]],
 ];
 const POR_VEZ = 40;
 /* Conferido em 26/12/2026, pelo nome do órgão e da unidade na busca do PNCP. */
@@ -15,7 +15,11 @@ const ESTATAIS_SIM = 'Banco da Amazônia, Banco do Brasil, Banco do Nordeste, Ba
 const ESTATAIS_NAO = 'Bahiagás, Banrisul, BNDES, Cagepa, Caixa, Casal, CEB, Cedae, Celepar, Cemig, Codevasf, Compesa, Copasa, CPTM, Eletronuclear, Infraero, Itaipu, Metrô de São Paulo, Metrô do DF, Porto de Santos, PortosRio, Procergs, Prodemge, Saneago e Sanesul';
 const $ = (id) => document.getElementById(id);
 let dados, mostrar = POR_VEZ;
-let salvas = new Set(); try { salvas = new Set(JSON.parse(localStorage.getItem('salvas') || '[]')); } catch { /* navegador sem armazenamento */ }
+/* Salvas e excluídas são de cada pessoa: ficam só no navegador dela. */
+const lerIds = (nome) => { try { return new Set(JSON.parse(localStorage.getItem(nome) || '[]')); } catch { return new Set(); } };
+const gravarIds = (nome, ids) => { try { localStorage.setItem(nome, JSON.stringify([...ids])); } catch { /* vale só nesta visita */ } };
+const salvas = lerIds('salvas'), excluidas = lerIds('excluidas');
+const visiveis = () => dados.licitacoes.filter((l) => !excluidas.has(l.id));
 
 /* Todo texto vem de órgãos públicos: entra como texto, nunca como HTML. */
 function el(nome, props = {}, ...filhos) {
@@ -62,12 +66,21 @@ function documento(l) {
   const a = l.arquivos.find((x) => /termo de refer/i.test(x.tipo + ' ' + x.titulo)), b = l.arquivos.find((x) => /^edital/i.test(x.tipo)) || l.arquivos.find((x) => /^aviso/i.test(x.tipo));
   return { tr: a, edital: b };
 }
+function excluir(l, sim) {
+  sim ? excluidas.add(l.id) : excluidas.delete(l.id);
+  gravarIds('excluidas', excluidas);
+  const y = scrollY; desenhar(); scrollTo(0, y);
+  clearTimeout(excluir.relogio); $('aviso')?.remove();
+  document.body.append(el('div', { id: 'aviso', role: 'status' }, sim ? 'Licitação excluída.' : 'Licitação resgatada.', el('button', { type: 'button', class: 'botao', onclick: () => excluir(l, !sim) }, 'Desfazer')));
+  excluir.relogio = setTimeout(() => $('aviso')?.remove(), 7000);
+}
+const botaoExcluir = (l, antes) => { const fora = excluidas.has(l.id); return el('button', { type: 'button', class: fora ? 'botao metal' : 'botao', 'aria-label': `${fora ? 'Resgatar' : 'Excluir'}: ${l.resumo}`, onclick: () => { antes?.(); excluir(l, !fora); } }, fora ? 'Resgatar' : 'Excluir'); };
 function cartao(l) {
   const { tr, edital } = documento(l), viva = aberta(l);
   return el('li', { class: 'licitacao' + (viva || situacao(l) === 'suspensa' ? '' : ' morta') },
     el('div', { class: 'quando numero' }, l.data ? [el('b', {}, l.data.slice(8, 10) + '/' + l.data.slice(5, 7)), `${l.data.slice(0, 4)}, ${l.data.slice(11, 16)}`, el('br'), semanaDe(l.data)] : 'Sem data'),
     el('div', {}, selos(l), el('button', { type: 'button', class: 'abre', onclick: () => abrir(l.id) }, l.resumo), el('div', { class: 'fraco' }, `${[l.orgao, l.unidade && !simples(l.orgao).includes(simples(l.unidade)) && l.unidade.length > 6 && l.unidade, local(l)].filter(Boolean).join(', ')}. ${l.modalidade} ${l.numero}`)),
-    el('div', { class: 'lado' }, el('span', { class: 'valor numero' }, reais(l.valor)), tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), !tr && !edital && fora('Ver a licitação', l.pagina, 'botao metal')));
+    el('div', { class: 'lado' }, el('span', { class: 'valor numero' }, reais(l.valor)), tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), !tr && !edital && fora('Ver a licitação', l.pagina, 'botao metal'), botaoExcluir(l)));
 }
 
 /* Gaveta com tudo de uma licitação */
@@ -86,7 +99,7 @@ function abrir(id) {
   const { tr, edital } = documento(l), s = situacao(l);
   const salvar = el('button', { type: 'button', class: 'botao', 'aria-pressed': salvas.has(id), onclick: () => {
     salvas.has(id) ? salvas.delete(id) : salvas.add(id);
-    try { localStorage.setItem('salvas', JSON.stringify([...salvas])); } catch { /* só nesta visita */ }
+    gravarIds('salvas', salvas);
     salvar.textContent = salvas.has(id) ? 'Tirar das salvas' : 'Salvar'; salvar.setAttribute('aria-pressed', salvas.has(id)); menu(); if (rota()[0] === 'salvas') desenhar();
   } }, salvas.has(id) ? 'Tirar das salvas' : 'Salvar');
   const linha = (t, v) => v ? [el('dt', {}, t), el('dd', {}, v)] : [];
@@ -94,7 +107,7 @@ function abrir(id) {
     el('div', { class: 'gaveta-topo' }, el('h2', { id: 'gaveta-titulo' }, `${l.modalidade} ${l.numero}`), el('button', { type: 'button', class: 'botao', onclick: () => g.close() }, 'Fechar')),
     el('div', { class: 'gaveta-corpo' }, selos(l),
       el('p', { class: 'objeto' }, l.objeto),
-      el('div', { class: 'acoes' }, tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), fora('Página oficial', l.pagina), fora('Portal da disputa', l.disputa), s === 'aberta' && l.data && el('button', { type: 'button', class: 'botao', onclick: () => calendario(l) }, 'Pôr na agenda'), salvar),
+      el('div', { class: 'acoes' }, tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), fora('Página oficial', l.pagina), fora('Portal da disputa', l.disputa), s === 'aberta' && l.data && el('button', { type: 'button', class: 'botao', onclick: () => calendario(l) }, 'Pôr na agenda'), salvar, botaoExcluir(l, () => g.close())),
       el('dl', {}, linha('Data da licitação', diaHora(l.data) + (l.data ? ` (${semanaDe(l.data)})` : '')), linha('Propostas desde', l.abertura && diaHora(l.abertura)), linha('Situação', s === 'aberta' ? 'Recebendo propostas' : TIPOS[s][0]), linha('Valor estimado', reais(l.valor)), linha('Órgão', l.orgao), linha('Unidade', l.unidade), linha('Local', local(l)), linha('Publicada no', dados.fontes.find((f) => f.chave === l.fonte)?.nome), linha('Processo', l.processo), linha('Registro de preços', l.precos ? 'Sim' : 'Não'), linha('Publicada em', diaHora(l.publicada))),
       el('section', {}, el('h2', {}, 'O que mudou'), l.eventos.length ? el('ul', { class: 'tempo' }, l.eventos.map((e) => el('li', {}, selo(...TIPOS[e.tipo]), ' ', el('span', { class: 'fraco' }, diaHora(e.quando)), el('p', {}, e.texto)))) : el('p', { class: 'fraco' }, 'Nenhuma mudança desde a publicação.')),
       l.itens.length > 0 && el('section', {}, el('h2', {}, l.totalItens > l.itens.length ? `Maiores itens (${l.itens.length} de ${l.totalItens})` : 'Itens'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Item'), el('th', {}, 'Quantidade'), el('th', {}, 'Valor'))), el('tbody', {}, l.itens.map((i) => el('tr', {}, el('td', {}, i.descricao), el('td', { class: 'numero' }, (i.quantidade ?? '').toLocaleString('pt-BR')), el('td', { class: 'numero' }, i.valor ? reais(i.valor) : '-')))))),
@@ -109,30 +122,33 @@ const rota = () => { const [t, q] = location.hash.slice(1).split('?'); return [t
 const ir = (tela, filtros = {}) => { const q = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v)); return '#' + tela + (q.size ? '?' + q : ''); };
 
 const DAS_TELAS = {
-  semana: naSemana, todas: () => true, salvas: (l) => salvas.has(l.id),
+  semana: naSemana, todas: () => true, salvas: (l) => salvas.has(l.id), excluidas: (l) => excluidas.has(l.id),
   ciber: (l) => l.areas.includes('ciber'), seginfo: (l) => l.areas.includes('seginfo'), redes: (l) => l.areas.includes('redes'),
 };
+/* Nas telas pessoais aparece tudo o que a pessoa escolheu, sem filtro de situação. */
+const DAS_MINHAS = new Set(['salvas', 'excluidas']);
+const daTela = (t) => (t === 'excluidas' ? dados.licitacoes : visiveis()).filter(DAS_TELAS[t]);
 function menu() {
-  const atual = rota()[0], quantas = (t) => t === 'salvas' ? salvas.size : dados.licitacoes.filter((l) => aberta(l) && l.foco === 'principal' && DAS_TELAS[t](l)).length;
+  const atual = rota()[0], quantas = (t) => DAS_MINHAS.has(t) ? daTela(t).length : visiveis().filter((l) => aberta(l) && l.foco === 'principal' && DAS_TELAS[t](l)).length;
   $('itens-do-menu').replaceChildren(...TELAS.flatMap(([grupo, itens]) => [el('div', { class: 'menu-grupo' }, grupo), ...itens.map(([id, nome, d]) => el('a', { class: 'menu-item', href: '#' + id, 'aria-current': atual === id && 'page' }, icone(d), nome, DAS_TELAS[id] && el('span', { class: 'numero' }, quantas(id))))]));
 }
 const cabecalho = (titulo, ...lado) => el('div', { class: 'cabecalho' }, el('h1', {}, titulo), el('div', {}, lado));
 
 function telaLista(tela, q) {
-  const nome = TELAS.flatMap((g) => g[1]).find((t) => t[0] === tela)[1], ordem = q.get('ordem') || 'data', sit = q.get('situacao') || (tela === 'salvas' ? 'qualquer' : 'aberta'), mista = q.get('mista') === '1' || tela === 'salvas';
+  const nome = TELAS.flatMap((g) => g[1]).find((t) => t[0] === tela)[1], ordem = q.get('ordem') || 'data', sit = q.get('situacao') || (DAS_MINHAS.has(tela) ? 'qualquer' : 'aberta'), mista = q.get('mista') === '1' || DAS_MINHAS.has(tela);
   const mudar = (k, v) => { q.set(k, v); if (!v) q.delete(k); mostrar = POR_VEZ; history.replaceState(null, '', ir(tela, Object.fromEntries(q))); atualizar(); };
-  const daTela = dados.licitacoes.filter(DAS_TELAS[tela]);
+  const todas = daTela(tela);
   const escolha = (k, rotulo, opcoes, valor) => el('select', { 'aria-label': rotulo, onchange: (e) => mudar(k, e.target.value) }, opcoes.map(([v, t]) => el('option', { value: v, selected: v === valor }, t)));
   const lista = el('ul', { class: 'lista' }), conta = el('p', { class: 'fraco', role: 'status' }), mais = el('button', { type: 'button', class: 'botao mais', onclick: () => { mostrar += POR_VEZ; atualizar(); } }, 'Mostrar mais');
   let filtradas = [];
   function atualizar() {
-    const b = simples(q.get('busca') || '').split(/\s+/).filter(Boolean), uf = q.get('uf'), s = q.get('situacao') || sit, comMista = q.get('mista') === '1' || tela === 'salvas', d = q.get('dia');
-    filtradas = daTela.filter((l) => (comMista || l.foco === 'principal') && (!uf || l.uf === uf) && (!d || l.data?.startsWith(d)) && (s === 'qualquer' || (s === 'cancelada' ? /revogada|anulada/.test(l.situacao) : situacao(l) === s)) && b.every((p) => simples([l.objeto, l.orgao, l.unidade, l.cidade, l.numero, l.processo, ...l.itens.map((i) => i.descricao)].join(' ')).includes(p)));
+    const b = simples(q.get('busca') || '').split(/\s+/).filter(Boolean), uf = q.get('uf'), s = q.get('situacao') || sit, comMista = q.get('mista') === '1' || DAS_MINHAS.has(tela), d = q.get('dia');
+    filtradas = todas.filter((l) => (comMista || l.foco === 'principal') && (!uf || l.uf === uf) && (!d || l.data?.startsWith(d)) && (s === 'qualquer' || (s === 'cancelada' ? /revogada|anulada/.test(l.situacao) : situacao(l) === s)) && b.every((p) => simples([l.objeto, l.orgao, l.unidade, l.cidade, l.numero, l.processo, ...l.itens.map((i) => i.descricao)].join(' ')).includes(p)));
     const por = q.get('ordem') || ordem;
     filtradas.sort(por === 'valor' ? (x, y) => (y.valor || 0) - (x.valor || 0) : por === 'publicada' ? (x, y) => y.publicada.localeCompare(x.publicada) : (x, y) => (x.data || '9').localeCompare(y.data || '9'));
     conta.textContent = plural(filtradas.length, 'licitação', 'licitações') + (d ? ` em ${dia(d)}` : '');
     lista.replaceChildren(...filtradas.slice(0, mostrar).map(cartao));
-    if (!filtradas.length) lista.append(el('li', { class: 'vazio' }, tela === 'salvas' && !salvas.size ? 'Nada salvo ainda. Abra uma licitação e use o botão Salvar.' : 'Nenhuma licitação com esses filtros.'));
+    if (!filtradas.length) lista.append(el('li', { class: 'vazio' }, tela === 'salvas' && !todas.length ? 'Nada salvo ainda. Abra uma licitação e use o botão Salvar.' : tela === 'excluidas' && !todas.length ? 'Nada excluído. O que você excluir aparece aqui e pode ser resgatado.' : 'Nenhuma licitação com esses filtros.'));
     mais.hidden = filtradas.length <= mostrar;
   }
   const csv = () => {
@@ -140,19 +156,19 @@ function telaLista(tela, q) {
     const c = (v) => { const t = String(v ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" : '') + t.replace(/"/g, '""') + '"'; };
     baixar('licitacoes.csv', '\ufeff' + [['Data', 'Situação', 'Objeto', 'Órgão', 'Cidade', 'UF', 'Modalidade', 'Número', 'Valor', 'Página'], ...filtradas.map((l) => [l.data ? diaHora(l.data) : '', situacao(l), l.objeto, l.orgao, l.cidade, l.uf, l.modalidade, l.numero, l.valor ? String(l.valor).replace('.', ',') : '', l.pagina])].map((r) => r.map(c).join(';')).join('\r\n'), 'text/csv');
   };
-  const ufs = [...new Set(daTela.map((l) => l.uf).filter(Boolean))].sort();
+  const ufs = [...new Set(todas.map((l) => l.uf).filter(Boolean))].sort();
   $('tela').replaceChildren(cabecalho(nome, el('button', { type: 'button', class: 'botao', onclick: csv }, 'Baixar planilha')),
     el('div', { class: 'filtros' }, el('input', { type: 'search', placeholder: 'Buscar por produto, órgão ou cidade', 'aria-label': 'Buscar', value: q.get('busca') || '', oninput: (e) => mudar('busca', e.target.value) }),
       escolha('uf', 'Estado', [['', 'Todos os estados'], ...ufs.map((u) => [u, u])], q.get('uf') || ''),
       tela !== 'semana' && escolha('situacao', 'Situação', [['aberta', 'Abertas'], ['suspensa', 'Suspensas'], ['cancelada', 'Canceladas'], ['encerrada', 'Encerradas'], ['qualquer', 'Qualquer situação']], sit),
       escolha('ordem', 'Ordem', [['data', 'Data mais próxima'], ['publicada', 'Publicadas por último'], ['valor', 'Maior valor']], ordem),
-      tela !== 'salvas' && el('label', {}, el('input', { type: 'checkbox', checked: mista, onchange: (e) => mudar('mista', e.target.checked ? '1' : '') }), 'Incluir compras mistas')),
+      !DAS_MINHAS.has(tela) && el('label', {}, el('input', { type: 'checkbox', checked: mista, onchange: (e) => mudar('mista', e.target.checked ? '1' : '') }), 'Incluir compras mistas')),
     el('div', { style: 'margin-bottom:10px' }, conta), lista, mais);
   atualizar();
 }
 
 const linhaDeMudanca = ({ l, e }) => el('button', { type: 'button', class: 'linha', onclick: () => abrir(l.id) }, el('span', { class: 'selos' }, selo(...TIPOS[e.tipo]), el('span', { class: 'fraco' }, diaHora(e.quando))), el('strong', {}, l.resumo), el('span', { class: 'fraco' }, `${l.orgao}. ${e.texto.length > 220 ? e.texto.slice(0, 220) + '…' : e.texto}`));
-const mudancas = () => dados.licitacoes.filter((l) => l.foco === 'principal').flatMap((l) => l.eventos.map((e) => ({ l, e }))).sort((a, b) => b.e.quando.localeCompare(a.e.quando));
+const mudancas = () => visiveis().filter((l) => l.foco === 'principal').flatMap((l) => l.eventos.map((e) => ({ l, e }))).sort((a, b) => b.e.quando.localeCompare(a.e.quando));
 
 function telaMudancas(q) {
   const tipo = q.get('tipo') || '', grupos = { cancelada: ['revogada', 'anulada'], suspensa: ['suspensa'], adiada: ['adiada', 'antecipada'], editada: ['editada'], retomada: ['retomada'] };
@@ -163,7 +179,7 @@ function telaMudancas(q) {
 }
 
 function telaPanorama() {
-  const abertas = dados.licitacoes.filter((l) => aberta(l) && l.foco === 'principal'), semana = abertas.filter(naSemana), novas = abertas.filter((l) => -dias(l.publicada) < 2), mud = mudancas(), ultimos7 = mud.filter((m) => -dias(m.e.quando) <= 7);
+  const abertas = visiveis().filter((l) => aberta(l) && l.foco === 'principal'), semana = abertas.filter(naSemana), novas = abertas.filter((l) => -dias(l.publicada) < 2), mud = mudancas(), ultimos7 = mud.filter((m) => -dias(m.e.quando) <= 7);
   const numero = (rotulo, valor, detalhe, href) => el('a', { class: 'cartao', href }, el('span', { class: 'fraco' }, rotulo), el('b', { class: 'numero' }, valor), el('span', { class: 'fraco' }, detalhe));
   const hoje = agora().slice(0, 10), serie = Array.from({ length: 30 }, (_, i) => { const d = new Date(Date.parse(hoje) + i * 864e5).toISOString().slice(0, 10); return { d, n: abertas.filter((l) => l.data?.startsWith(d)).length }; }), maior = Math.max(1, ...serie.map((x) => x.n));
   const dica = (e, x) => { $('dica')?.remove(); const r = e.currentTarget.getBoundingClientRect(); document.body.append(el('div', { id: 'dica', style: `left:${Math.max(80, Math.min(innerWidth - 80, r.left + r.width / 2))}px;top:${r.bottom - r.height * x.n / maior}px` }, `${dia(x.d)}: ${plural(x.n, 'licitação', 'licitações')}`)); }, some = () => $('dica')?.remove();
@@ -190,6 +206,7 @@ function telaSobre() {
     el('h2', {}, 'Como é a triagem'), p('O robô busca palavras de cibersegurança, segurança da informação e redes, e depois confere o objeto e os itens. Compra mista é a que tem algum item da área no meio de outros produtos, como um switch numa compra de computadores. Ela fica escondida até você marcar a opção.'),
     el('h2', {}, 'Qual é a data'), p('É o fim do prazo para enviar proposta, no horário de Brasília. Na maioria dos pregões, a sessão começa logo em seguida. Confirme no edital.'),
     el('h2', {}, 'O que conta como mudança'), p('Data, situação, objeto, valor e arquivos são comparados a cada leitura. As retificações e as justificativas vêm do histórico do PNCP. Na Petrobras, uma oportunidade cancelada some da lista sem aviso, e a página não tem como saber.'),
+    el('h2', {}, 'Salvas e excluídas'), p('Ficam guardadas só neste navegador. Em outro aparelho, ou se você limpar os dados do navegador, a lista começa vazia. O boletim por e-mail não sabe o que você excluiu.'),
     el('h2', {}, 'Limites'), p('A triagem é automática e pode errar. O resumo é um trecho do objeto publicado. Antes de participar, leia o edital.'),
     ));
 }

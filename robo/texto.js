@@ -23,5 +23,5 @@ function resumir(objeto) {
   return t.length <= 230 ? t : t.slice(0, 230).replace(/[\s,;:(]+\S*$/, '') + '…';
 }
 /* Nome de órgão em maiúsculas: "MUNICIPIO DE PILAR" vira "Municipio de Pilar". Siglas curtas sem vogal ficam. */
-const nomeProprio = (t) => (/[a-zà-ú]/.test(t) ? t : t.toLowerCase().replace(/[a-zà-ú\d]+/g, (p, i) => (i && /^(d[aeo]s?|e|em|n[ao]s?|para|por|com|ao?s?)$/.test(p) ? p : /^[^aeiouyà-ú\d]{2,5}$/.test(p) || /^(tre|trt|ufes|sesi|senai|ebc|sa)$/.test(p) ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).replace(/\bS\/a\b/g, 'S/A').replace(/\bS\.a\b/g, 'S.A'));
+const nomeProprio = (t) => ((t.match(/[a-zà-ú]/g) || []).length > (t.match(/[A-ZÀ-Ú]/g) || []).length ? t : t.toLowerCase().replace(/[a-zà-ú\d]+/g, (p, i) => (i && /^(d[aeo]s?|e|em|n[ao]s?|para|por|com|ao?s?)$/.test(p) ? p : /^[^aeiouyà-ú\d]{2,5}$/.test(p) || /^(tre|trt|ufes|sesi|senai|ebc|sa)$/.test(p) ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).replace(/\bS\/a\b/g, 'S/A').replace(/\bS\.a\b/g, 'S.A'));
 module.exports = { nomeProprio, desescapar, limpar, brasilia, diasEntre, http, legivel, resumir };
