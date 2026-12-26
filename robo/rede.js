@@ -10,17 +10,18 @@ const naVez = () => (vez = vez.then(async () => { await esperar(Math.max(0, libe
 
 /* Os portais derrubam conexões com frequência: tenta de novo, esperando cada vez mais.
    404 e 204 significam "não tem" e voltam como null, sem insistir. */
-async function buscar(url, { tentativas = 4, prazo = 30000 } = {}) {
+async function buscar(url, { tentativas = 4, prazo = 30000, bytes = 0 } = {}) {
   for (let n = 1; ; n++) {
     let motivo;
     if (url.includes('pncp.gov.br/api/consulta/')) await naVez();
     try {
       const r = await fetch(url, { headers: { 'user-agent': AGENTE, 'accept-language': 'pt-BR,pt;q=0.9' }, signal: AbortSignal.timeout(prazo) });
       if (r.status === 404 || r.status === 204) return null;
-      if (r.ok) return await r.text();
+      if (r.ok && !bytes) return await r.text();
+      if (r.ok) { if (Number(r.headers.get('content-length')) > bytes) { await r.body?.cancel(); throw new RangeError('grande demais'); } const b = Buffer.from(await r.arrayBuffer()); if (b.length > bytes) throw new RangeError('grande demais'); return b; }
       motivo = String(r.status);
       if (r.status === 429) liberada = Date.now() + DESCANSO;
-    } catch (erro) { motivo = erro.cause?.code || erro.name; }
+    } catch (erro) { if (erro instanceof RangeError) throw erro; motivo = erro.cause?.code || erro.name; }
     if (n >= tentativas) throw new Error(`${motivo} em ${new URL(url).host}${new URL(url).pathname}`);
     await esperar(1000 * n * n);
   }

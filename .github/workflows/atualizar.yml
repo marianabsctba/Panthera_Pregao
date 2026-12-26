@@ -19,6 +19,12 @@ jobs:
       - run: npm run atualizar
         env:
           UV_THREADPOOL_SIZE: 32
+      - name: Ler TRs e editais
+        run: |
+          command -v pdftotext || (sudo apt-get update -q && sudo apt-get install -y -q poppler-utils)
+          npm run exigencias
+        env:
+          UV_THREADPOOL_SIZE: 32
       - run: npm run teste
       - name: Gravar a leitura
         run: |

@@ -43,3 +43,9 @@ npm run previa-email  # grava previa-email.html
 Fontes Inter e Mr De Haviland sob as licenças em `fontes/`.
 
 Be Safe Academy | Powered by Mariana BS
+
+## Aderência
+
+Depois da coleta, `npm run exigencias` lê o termo de referência e o edital de cada licitação aberta (PDF, DOCX e ZIP; precisa do `pdftotext`, do pacote poppler) e grava em `dados/exigencias.json` o que cada um pede. Só relê quando os arquivos mudam.
+
+O percentual é calculado no navegador, em `js/aderencia.js`, a partir do perfil que cada pessoa marca em "Meu perfil". O perfil não é enviado a lugar nenhum e não deve entrar no repositório.

@@ -5,20 +5,26 @@ const TIPOS = {
   retomada: ['Retomada', 'boa'], editada: ['Editada', 'aviso'], encerrada: ['Prazo encerrado', ''],
 };
 const TELAS = [
-  ['Monitorar', [['panorama', 'Panorama', 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z'], ['semana', 'Esta semana', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['mudancas', 'Mudanças', 'M4 8h13l-3-3M20 16H7l3 3']]],
+  ['Monitorar', [['panorama', 'Panorama', 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z'], ['semana', 'Esta semana', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['aderentes', 'Mais aderentes', 'M12 3a9 9 0 100 18 9 9 0 000-18zM8 12l3 3 5-6'], ['mudancas', 'Mudanças', 'M4 8h13l-3-3M20 16H7l3 3']]],
   ['Licitações', [['todas', 'Todas', 'M5 6h14M5 12h14M5 18h14'], ['ciber', AREAS.ciber, 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6z'], ['seginfo', 'Seg. da informação', 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3'], ['redes', AREAS.redes, 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4']]],
-  ['Meu', [['salvas', 'Salvas', 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z'], ['excluidas', 'Excluídas', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'], ['sobre', 'Como funciona', 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01']]],
+  ['Meu', [['salvas', 'Salvas', 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z'], ['excluidas', 'Excluídas', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'], ['perfil', 'Meu perfil', 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-4 3.5-6 8-6s8 2 8 6'], ['sobre', 'Como funciona', 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01']]],
 ];
 const POR_VEZ = 40;
 /* Conferido em 26/12/2026, pelo nome do órgão e da unidade na busca do PNCP. */
 const ESTATAIS_SIM = 'Banco da Amazônia, Banco do Brasil, Banco do Nordeste, Banestes, Banese, Banpará, BDMG, BRB, Caema, Caerd, Caern, Caesb, Cagece, Casa da Moeda, Casan, CBTU, Cegás, Celesc, Cesan, Ciasc, Codata, Conab, Copergás, Correios, Cosanpa, Dataprev, Deso, EBC, Ebserh, Embasa, Embrapa, Emgepron, Etice, Finep, Fomento Paraná, Hemobrás, Nav Brasil, Novacap, Portos do Paraná, Prodam (AM e SP), Prodeb, Prodepa, Prodesp, Sanepar, Serpro, Telebras, Terracap e Trensurb';
 const ESTATAIS_NAO = 'Bahiagás, Banrisul, BNDES, Cagepa, Caixa, Casal, CEB, Cedae, Celepar, Cemig, Codevasf, Compesa, Copasa, CPTM, Eletronuclear, Infraero, Itaipu, Metrô de São Paulo, Metrô do DF, Porto de Santos, PortosRio, Procergs, Prodemge, Saneago e Sanesul';
 const $ = (id) => document.getElementById(id);
-let dados, mostrar = POR_VEZ;
+let dados, exigencias = {}, mostrar = POR_VEZ;
 /* Salvas e excluídas são de cada pessoa: ficam só no navegador dela. */
 const lerIds = (nome) => { try { return new Set(JSON.parse(localStorage.getItem(nome) || '[]')); } catch { return new Set(); } };
 const gravarIds = (nome, ids) => { try { localStorage.setItem(nome, JSON.stringify([...ids])); } catch { /* vale só nesta visita */ } };
 const salvas = lerIds('salvas'), excluidas = lerIds('excluidas');
+/* O perfil nunca sai do navegador: a conta de aderência é feita aqui. */
+let perfil = Aderencia.limparPerfil((() => { try { return JSON.parse(localStorage.getItem('perfil')); } catch { return null; } })()), notas = new Map();
+const temPerfil = () => perfil.capacidades.length > 0;
+function gravarPerfil(novo) { perfil = Aderencia.limparPerfil(novo); notas = new Map(); try { localStorage.setItem('perfil', JSON.stringify(perfil)); } catch { /* vale só nesta visita */ } }
+const nota = (l) => { if (!notas.has(l.id)) notas.set(l.id, Aderencia.pontuar(l, exigencias[l.id], perfil)); return notas.get(l.id); };
+const NOMES = Object.fromEntries(Aderencia.CAPACIDADES.map((c) => [c.id, c.nome])); NOMES.outro = 'Outros itens';
 const visiveis = () => dados.licitacoes.filter((l) => !excluidas.has(l.id));
 
 /* Todo texto vem de órgãos públicos: entra como texto, nunca como HTML. */
@@ -57,8 +63,10 @@ function selos(l) {
   if (m && s === 'aberta' && -dias(m.quando) <= 7) r.push(selo(...TIPOS[m.tipo === 'suspensa' || m.tipo === 'revogada' || m.tipo === 'anulada' ? 'retomada' : m.tipo]));
   if (recente(l)) r.push(selo('Nova', 'boa'));
   r.push(...l.areas.map((a) => selo(AREAS[a])));
-  if (l.exclusiva) r.push(selo('Só ME e EPP'));
+  if (l.exclusiva) r.push(perfil.meepp ? selo('Só ME e EPP') : selo('Só ME e EPP, fora para você', 'ruim'));
   if (l.foco === 'mista') r.push(selo('Compra mista'));
+  const n = temPerfil() && nota(l);
+  if (n) r.unshift(selo(`Aderência ${n.pct}%`, n.impedida ? '' : n.pct >= 70 ? 'boa' : n.pct >= 40 ? 'atencao' : ''));
   return el('div', { class: 'selos' }, r);
 }
 /* Termo de referência primeiro; sem ele, o edital. */
@@ -81,6 +89,22 @@ function cartao(l) {
     el('div', { class: 'quando numero' }, l.data ? [el('b', {}, l.data.slice(8, 10) + '/' + l.data.slice(5, 7)), `${l.data.slice(0, 4)}, ${l.data.slice(11, 16)}`, el('br'), semanaDe(l.data)] : 'Sem data'),
     el('div', {}, selos(l), el('button', { type: 'button', class: 'abre', onclick: () => abrir(l.id) }, l.resumo), el('div', { class: 'fraco' }, `${[l.orgao, l.unidade && !simples(l.orgao).includes(simples(l.unidade)) && l.unidade.length > 6 && l.unidade, local(l)].filter(Boolean).join(', ')}. ${l.modalidade} ${l.numero}`)),
     el('div', { class: 'lado' }, el('span', { class: 'valor numero' }, reais(l.valor)), tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), !tr && !edital && fora('Ver a licitação', l.pagina, 'botao metal'), botaoExcluir(l)));
+}
+
+/* O que o edital pede, comparado com o perfil quando ele existe. */
+function secaoAderencia(l) {
+  const doc = exigencias[l.id], n = temPerfil() ? nota(l) : null, caps = doc?.caps || {};
+  const onde = (id) => caps[id] ? `${caps[id].onde}${caps[id].pagina ? ', pág. ' + caps[id].pagina : ''}: “${caps[id].trecho}”` : 'No objeto ou nos itens';
+  const linhas = n ? [...n.itens.map((i) => ({ id: i.id, tipo: `Comprado (${Math.round(100 * i.peso)}%)`, r: i.presa ? `Exige ${i.marcas.join(', ')}` : i.id === 'outro' ? 'Não reconhecido' : i.atende ? 'Atende' : 'Não atende', ok: i.atende })), ...n.citadas.slice(0, 14).map((c) => ({ id: c.id, tipo: `Citado ${c.n} vezes`, r: c.atende ? 'Atende' : 'Não atende', ok: c.atende }))]
+    : Object.entries(caps).sort((a, b) => b[1].n - a[1].n).slice(0, 14).map(([id, c]) => ({ id, tipo: `Citado ${c.n} ${c.n === 1 ? 'vez' : 'vezes'}` }));
+  const marcas = Object.entries(doc?.marcas || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  return el('section', {}, el('h2', {}, n ? `Aderência estimada: ${n.pct}%` : 'O que o edital pede'),
+    n?.impedida && el('p', {}, 'Licitação exclusiva para ME e EPP. Pelo seu perfil, sua empresa não pode participar.'),
+    el('p', { class: 'fraco' }, doc?.lidos.length ? `Lido: ${[...new Set(doc.lidos)].join(' e ')}.` : doc?.marca ? 'O documento é imagem digitalizada ou está num formato que o robô não lê. Vale só o objeto.' : 'Documento ainda não lido. Vale só o objeto.', n?.vago ? ' O objeto é vago, então a conta usa o que o documento mais cita.' : ''),
+    linhas.length > 0 && el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Exigência'), el('th', {}, 'Peso'), n && el('th', {}, 'Seu perfil'))), el('tbody', {}, linhas.map((x) => el('tr', {}, el('td', {}, NOMES[x.id], x.id !== 'outro' && el('div', { class: 'fraco' }, onde(x.id))), el('td', {}, x.tipo), n && el('td', {}, selo(x.r, x.ok ? 'boa' : 'atencao')))))),
+    marcas.length > 0 && el('p', {}, 'Marcas citadas: ' + marcas.map(([m, v]) => `${m} (${v})`).join(', ') + '.'),
+    doc?.selos.length > 0 && el('p', {}, 'Certificações citadas: ' + doc.selos.join(', ') + '.', n?.faltaSelo.length ? ` Fora do seu perfil: ${n.faltaSelo.join(', ')}.` : ''),
+    !n && el('p', {}, el('a', { href: '#perfil', onclick: () => $('gaveta').close() }, temPerfil() ? 'Rever meu perfil' : 'Montar meu perfil para ver a aderência')));
 }
 
 /* Gaveta com tudo de uma licitação */
@@ -109,6 +133,7 @@ function abrir(id) {
       el('p', { class: 'objeto' }, l.objeto),
       el('div', { class: 'acoes' }, tr && fora('Abrir TR', tr.url, 'botao metal'), edital && fora(/^aviso/i.test(edital.tipo) ? 'Abrir aviso' : 'Abrir edital', edital.url, tr ? 'botao' : 'botao metal'), fora('Página oficial', l.pagina), fora('Portal da disputa', l.disputa), s === 'aberta' && l.data && el('button', { type: 'button', class: 'botao', onclick: () => calendario(l) }, 'Pôr na agenda'), salvar, botaoExcluir(l, () => g.close())),
       el('dl', {}, linha('Data da licitação', diaHora(l.data) + (l.data ? ` (${semanaDe(l.data)})` : '')), linha('Propostas desde', l.abertura && diaHora(l.abertura)), linha('Situação', s === 'aberta' ? 'Recebendo propostas' : TIPOS[s][0]), linha('Valor estimado', reais(l.valor)), linha('Órgão', l.orgao), linha('Unidade', l.unidade), linha('Local', local(l)), linha('Publicada no', dados.fontes.find((f) => f.chave === l.fonte)?.nome), linha('Processo', l.processo), linha('Registro de preços', l.precos ? 'Sim' : 'Não'), linha('Publicada em', diaHora(l.publicada))),
+      secaoAderencia(l),
       el('section', {}, el('h2', {}, 'O que mudou'), l.eventos.length ? el('ul', { class: 'tempo' }, l.eventos.map((e) => el('li', {}, selo(...TIPOS[e.tipo]), ' ', el('span', { class: 'fraco' }, diaHora(e.quando)), el('p', {}, e.texto)))) : el('p', { class: 'fraco' }, 'Nenhuma mudança desde a publicação.')),
       l.itens.length > 0 && el('section', {}, el('h2', {}, l.totalItens > l.itens.length ? `Maiores itens (${l.itens.length} de ${l.totalItens})` : 'Itens'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Item'), el('th', {}, 'Quantidade'), el('th', {}, 'Valor'))), el('tbody', {}, l.itens.map((i) => el('tr', {}, el('td', {}, i.descricao), el('td', { class: 'numero' }, (i.quantidade ?? '').toLocaleString('pt-BR')), el('td', { class: 'numero' }, i.valor ? reais(i.valor) : '-')))))),
       l.arquivos.length > 0 && el('section', {}, el('h2', {}, 'Arquivos'), l.arquivos.map((a) => el('p', {}, fora(`${a.tipo}${a.titulo && a.titulo !== a.tipo ? ': ' + a.titulo : ''}`, a.url, ''))))));
@@ -122,7 +147,7 @@ const rota = () => { const [t, q] = location.hash.slice(1).split('?'); return [t
 const ir = (tela, filtros = {}) => { const q = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v)); return '#' + tela + (q.size ? '?' + q : ''); };
 
 const DAS_TELAS = {
-  semana: naSemana, todas: () => true, salvas: (l) => salvas.has(l.id), excluidas: (l) => excluidas.has(l.id),
+  semana: naSemana, aderentes: (l) => { const n = temPerfil() && nota(l); return !!n && n.pct >= 70 && !n.impedida; }, todas: () => true, salvas: (l) => salvas.has(l.id), excluidas: (l) => excluidas.has(l.id),
   ciber: (l) => l.areas.includes('ciber'), seginfo: (l) => l.areas.includes('seginfo'), redes: (l) => l.areas.includes('redes'),
 };
 /* Nas telas pessoais aparece tudo o que a pessoa escolheu, sem filtro de situação. */
@@ -135,7 +160,7 @@ function menu() {
 const cabecalho = (titulo, ...lado) => el('div', { class: 'cabecalho' }, el('h1', {}, titulo), el('div', {}, lado));
 
 function telaLista(tela, q) {
-  const nome = TELAS.flatMap((g) => g[1]).find((t) => t[0] === tela)[1], ordem = q.get('ordem') || 'data', sit = q.get('situacao') || (DAS_MINHAS.has(tela) ? 'qualquer' : 'aberta'), mista = q.get('mista') === '1' || DAS_MINHAS.has(tela);
+  const nome = TELAS.flatMap((g) => g[1]).find((t) => t[0] === tela)[1], ordem = q.get('ordem') || (tela === 'aderentes' ? 'aderencia' : 'data'), sit = q.get('situacao') || (DAS_MINHAS.has(tela) ? 'qualquer' : 'aberta'), mista = q.get('mista') === '1' || DAS_MINHAS.has(tela);
   const mudar = (k, v) => { q.set(k, v); if (!v) q.delete(k); mostrar = POR_VEZ; history.replaceState(null, '', ir(tela, Object.fromEntries(q))); atualizar(); };
   const todas = daTela(tela);
   const escolha = (k, rotulo, opcoes, valor) => el('select', { 'aria-label': rotulo, onchange: (e) => mudar(k, e.target.value) }, opcoes.map(([v, t]) => el('option', { value: v, selected: v === valor }, t)));
@@ -145,23 +170,24 @@ function telaLista(tela, q) {
     const b = simples(q.get('busca') || '').split(/\s+/).filter(Boolean), uf = q.get('uf'), s = q.get('situacao') || sit, comMista = q.get('mista') === '1' || DAS_MINHAS.has(tela), d = q.get('dia');
     filtradas = todas.filter((l) => (comMista || l.foco === 'principal') && (!uf || l.uf === uf) && (!d || l.data?.startsWith(d)) && (s === 'qualquer' || (s === 'cancelada' ? /revogada|anulada/.test(l.situacao) : situacao(l) === s)) && b.every((p) => simples([l.objeto, l.orgao, l.unidade, l.cidade, l.numero, l.processo, ...l.itens.map((i) => i.descricao)].join(' ')).includes(p)));
     const por = q.get('ordem') || ordem;
-    filtradas.sort(por === 'valor' ? (x, y) => (y.valor || 0) - (x.valor || 0) : por === 'publicada' ? (x, y) => y.publicada.localeCompare(x.publicada) : (x, y) => (x.data || '9').localeCompare(y.data || '9'));
+    const pontos = (l) => { const n = nota(l); return n ? n.pct - (n.impedida ? 200 : 0) : -300; };
+    filtradas.sort(por === 'aderencia' ? (x, y) => pontos(y) - pontos(x) : por === 'valor' ? (x, y) => (y.valor || 0) - (x.valor || 0) : por === 'publicada' ? (x, y) => y.publicada.localeCompare(x.publicada) : (x, y) => (x.data || '9').localeCompare(y.data || '9'));
     conta.textContent = plural(filtradas.length, 'licitação', 'licitações') + (d ? ` em ${dia(d)}` : '');
     lista.replaceChildren(...filtradas.slice(0, mostrar).map(cartao));
-    if (!filtradas.length) lista.append(el('li', { class: 'vazio' }, tela === 'salvas' && !todas.length ? 'Nada salvo ainda. Abra uma licitação e use o botão Salvar.' : tela === 'excluidas' && !todas.length ? 'Nada excluído. O que você excluir aparece aqui e pode ser resgatado.' : 'Nenhuma licitação com esses filtros.'));
+    if (!filtradas.length) lista.append(el('li', { class: 'vazio' }, tela === 'salvas' && !todas.length ? 'Nada salvo ainda. Abra uma licitação e use o botão Salvar.' : tela === 'excluidas' && !todas.length ? 'Nada excluído. O que você excluir aparece aqui e pode ser resgatado.' : tela === 'aderentes' && !temPerfil() ? el('span', {}, 'Marque o que a sua empresa oferece para ver o que combina com ela. ', el('a', { href: '#perfil' }, 'Montar meu perfil')) : 'Nenhuma licitação com esses filtros.'));
     mais.hidden = filtradas.length <= mostrar;
   }
   const csv = () => {
     /* Aspas duplicadas, e apóstrofo antes de = + - @ para a planilha não executar fórmula. */
     const c = (v) => { const t = String(v ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" : '') + t.replace(/"/g, '""') + '"'; };
-    baixar('licitacoes.csv', '\ufeff' + [['Data', 'Situação', 'Objeto', 'Órgão', 'Cidade', 'UF', 'Modalidade', 'Número', 'Valor', 'Página'], ...filtradas.map((l) => [l.data ? diaHora(l.data) : '', situacao(l), l.objeto, l.orgao, l.cidade, l.uf, l.modalidade, l.numero, l.valor ? String(l.valor).replace('.', ',') : '', l.pagina])].map((r) => r.map(c).join(';')).join('\r\n'), 'text/csv');
+    baixar('licitacoes.csv', '\ufeff' + [['Data', 'Situação', 'Objeto', 'Órgão', 'Cidade', 'UF', 'Modalidade', 'Número', 'Valor', 'Aderência (%)', 'Página'], ...filtradas.map((l) => [l.data ? diaHora(l.data) : '', situacao(l), l.objeto, l.orgao, l.cidade, l.uf, l.modalidade, l.numero, l.valor ? String(l.valor).replace('.', ',') : '', temPerfil() ? nota(l)?.pct ?? '' : '', l.pagina])].map((r) => r.map(c).join(';')).join('\r\n'), 'text/csv');
   };
   const ufs = [...new Set(todas.map((l) => l.uf).filter(Boolean))].sort();
   $('tela').replaceChildren(cabecalho(nome, el('button', { type: 'button', class: 'botao', onclick: csv }, 'Baixar planilha')),
     el('div', { class: 'filtros' }, el('input', { type: 'search', placeholder: 'Buscar por produto, órgão ou cidade', 'aria-label': 'Buscar', value: q.get('busca') || '', oninput: (e) => mudar('busca', e.target.value) }),
       escolha('uf', 'Estado', [['', 'Todos os estados'], ...ufs.map((u) => [u, u])], q.get('uf') || ''),
       tela !== 'semana' && escolha('situacao', 'Situação', [['aberta', 'Abertas'], ['suspensa', 'Suspensas'], ['cancelada', 'Canceladas'], ['encerrada', 'Encerradas'], ['qualquer', 'Qualquer situação']], sit),
-      escolha('ordem', 'Ordem', [['data', 'Data mais próxima'], ['publicada', 'Publicadas por último'], ['valor', 'Maior valor']], ordem),
+      escolha('ordem', 'Ordem', [['data', 'Data mais próxima'], ['publicada', 'Publicadas por último'], ['valor', 'Maior valor'], ...(temPerfil() ? [['aderencia', 'Maior aderência']] : [])], ordem),
       !DAS_MINHAS.has(tela) && el('label', {}, el('input', { type: 'checkbox', checked: mista, onchange: (e) => mudar('mista', e.target.checked ? '1' : '') }), 'Incluir compras mistas')),
     el('div', { style: 'margin-bottom:10px' }, conta), lista, mais);
   atualizar();
@@ -196,6 +222,22 @@ function telaPanorama() {
         el('section', { class: 'painel' }, el('h2', {}, 'Por estado'), ranking(contar((l) => l.uf).slice(0, 8), (k) => ir('todas', { uf: k }))))));
 }
 
+function telaPerfil() {
+  const caixa = (campo, valor, texto) => el('label', {}, el('input', { type: 'checkbox', checked: perfil[campo].includes(valor), onchange: (e) => { gravarPerfil({ ...perfil, [campo]: e.target.checked ? [...perfil[campo], valor] : perfil[campo].filter((v) => v !== valor) }); menu(); } }), texto);
+  const bloco = (titulo, itens) => el('fieldset', { class: 'painel' }, el('legend', {}, titulo), el('div', { class: 'opcoes' }, itens));
+  const arquivo = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => {
+    const recado = $('recado');
+    try { const novo = Aderencia.limparPerfil(JSON.parse(await e.target.files[0].text())); if (!novo.capacidades.length) throw new Error('vazio'); gravarPerfil(novo); menu(); telaPerfil(); $('recado').textContent = 'Perfil carregado.'; } catch { recado.textContent = 'Esse arquivo não é um perfil válido.'; }
+  } });
+  const grupos = [...new Set(Aderencia.CAPACIDADES.map((c) => c.grupo))];
+  $('tela').replaceChildren(cabecalho('Meu perfil', el('button', { type: 'button', class: 'botao metal', onclick: () => arquivo.click() }, 'Carregar arquivo'), ' ', el('button', { type: 'button', class: 'botao', onclick: () => baixar('perfil.json', JSON.stringify(perfil, null, 2), 'application/json') }, 'Baixar arquivo'), ' ', el('button', { type: 'button', class: 'botao', onclick: () => { if (confirm('Limpar todo o perfil deste navegador?')) { gravarPerfil(null); menu(); telaPerfil(); } } }, 'Limpar'), arquivo),
+    el('p', {}, 'Marque o que a sua empresa oferece. O perfil fica só neste navegador e não é enviado a lugar nenhum.'), el('p', { id: 'recado', role: 'status', class: 'fraco' }),
+    ...grupos.map((g) => bloco(g, Aderencia.CAPACIDADES.filter((c) => c.grupo === g).map((c) => caixa('capacidades', c.id, c.nome)))),
+    bloco('Marcas com que trabalha', Aderencia.MARCAS.map((m) => caixa('marcas', m.nome, m.nome))),
+    bloco('Certificações da empresa', Aderencia.SELOS.map((s) => caixa('selos', s.nome, s.nome))),
+    bloco('Porte', el('label', {}, el('input', { type: 'checkbox', checked: perfil.meepp, onchange: (e) => { gravarPerfil({ ...perfil, meepp: e.target.checked }); menu(); } }), 'É ME ou EPP')));
+}
+
 function telaSobre() {
   const p = (...t) => el('p', {}, t);
   $('tela').replaceChildren(cabecalho('Como funciona'), el('div', { class: 'painel texto' },
@@ -206,6 +248,7 @@ function telaSobre() {
     el('h2', {}, 'Como é a triagem'), p('O robô busca palavras de cibersegurança, segurança da informação e redes, e depois confere o objeto e os itens. Compra mista é a que tem algum item da área no meio de outros produtos, como um switch numa compra de computadores. Ela fica escondida até você marcar a opção.'),
     el('h2', {}, 'Qual é a data'), p('É o fim do prazo para enviar proposta, no horário de Brasília. Na maioria dos pregões, a sessão começa logo em seguida. Confirme no edital.'),
     el('h2', {}, 'O que conta como mudança'), p('Data, situação, objeto, valor e arquivos são comparados a cada leitura. As retificações e as justificativas vêm do histórico do PNCP. Na Petrobras, uma oportunidade cancelada some da lista sem aviso, e a página não tem como saber.'),
+    el('h2', {}, 'Como é a aderência'), p('O robô lê o termo de referência e o edital, e anota o que cada um pede. O percentual compara isso com o seu perfil: conta quanto do que está sendo comprado você oferece, pelo valor dos itens, e desconta até 30% pelo que o documento cita e você não oferece. Se a compra exige uma marca fora do seu perfil, aquela parte conta como zero.'), p('É uma estimativa para ordenar a leitura. Ela não confere requisito por requisito, atestados nem preço. Um documento pode exigir uma função específica que o produto não tem.'),
     el('h2', {}, 'Salvas e excluídas'), p('Ficam guardadas só neste navegador. Em outro aparelho, ou se você limpar os dados do navegador, a lista começa vazia. O boletim por e-mail não sabe o que você excluiu.'),
     el('h2', {}, 'Limites'), p('A triagem é automática e pode errar. O resumo é um trecho do objeto publicado. Antes de participar, leia o edital.'),
     ));
@@ -214,7 +257,7 @@ function telaSobre() {
 function desenhar() {
   const [tela, q] = rota();
   menu(); $('dica')?.remove();
-  if (tela === 'mudancas') telaMudancas(q); else if (tela === 'sobre') telaSobre(); else if (DAS_TELAS[tela]) telaLista(tela, q); else telaPanorama();
+  if (tela === 'mudancas') telaMudancas(q); else if (tela === 'sobre') telaSobre(); else if (tela === 'perfil') telaPerfil(); else if (DAS_TELAS[tela]) telaLista(tela, q); else telaPanorama();
 }
 const fecharMenu = () => { $('menu').classList.remove('aberto'); $('abrir-menu').setAttribute('aria-expanded', 'false'); };
 $('abrir-menu').onclick = () => $('abrir-menu').setAttribute('aria-expanded', $('menu').classList.toggle('aberto'));
@@ -222,7 +265,8 @@ $('itens-do-menu').addEventListener('click', fecharMenu);
 $('tela').addEventListener('click', fecharMenu);
 addEventListener('hashchange', () => { mostrar = POR_VEZ; desenhar(); scrollTo(0, 0); });
 
-fetch('dados/licitacoes.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+fetch('dados/licitacoes.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (d) => {
+  exigencias = await fetch('dados/exigencias.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   dados = d;
   const horas = (Date.parse(agora()) - Date.parse(d.atualizado)) / 36e5;
   $('atualizado').textContent = (innerWidth < 760 ? '' : 'Atualizado em ') + `${d.atualizado.slice(8, 10)}/${d.atualizado.slice(5, 7)} às ${d.atualizado.slice(11, 16)}` + (horas > 30 ? ' (atrasado)' : '');

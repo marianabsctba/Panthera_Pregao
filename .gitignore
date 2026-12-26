@@ -2,3 +2,5 @@ node_modules/
 *.log
 
 previa-email.html
+perfil*.json
+*.xlsx

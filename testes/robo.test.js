@@ -85,3 +85,32 @@ test('arruma nome de órgão em maiúsculas', () => {
   assert.equal(nomeProprio('COORDENAçãO GERAL DE LOGISTICA'), 'Coordenação Geral de Logistica');
   assert.equal(nomeProprio('Banco do Estado de Sergipe'), 'Banco do Estado de Sergipe');
 });
+
+const A = require('../js/aderencia.js'), { paginas } = require('../robo/documento.js');
+const PERFIL = A.limparPerfil({ capacidades: ['soc', 'siem', 'endpoint', 'firewall', 'inventada'], marcas: ['Sophos'], selos: ['ISO 27001'], meepp: false });
+test('perfil só aceita o que existe no catálogo', () => assert.equal(PERFIL.capacidades.length, 4));
+test('aderência: atende, não atende, marca exigida e exclusiva', () => {
+  const nota = (objeto, itens = [], doc, extra) => A.pontuar({ objeto, itens, ...extra }, doc, PERFIL);
+  assert.equal(nota('Contratação de SOC e SIEM').pct, 100);
+  assert.equal(nota('Link de internet dedicado').pct, 0);
+  assert.equal(nota('Renovação de licenças Kaspersky, antivírus').pct, 0);
+  assert.equal(nota('Antivírus Kaspersky ou similar').pct, 100);
+  assert.equal(nota('Licenças de antivírus para 75 computadores', [{ descricao: 'Licença de software de segurança para até 75 computadores', valor: 10 }]).pct, 100);
+  assert.equal(nota('Firewall', [], { lidos: ['Edital'], selos: ['ISO 9001'], caps: { link: { n: 10 } } }).pct, 70);
+  assert.deepEqual(nota('Firewall', [], { lidos: [], selos: ['ISO 9001', 'ISO 27001'], caps: {} }).faltaSelo, ['ISO 9001']);
+  assert.equal(nota('Firewall', [], null, { exclusiva: true }).impedida, true);
+  assert.equal(nota('Serviços diversos', [], { lidos: ['Edital'], selos: [], caps: { siem: { n: 5 }, link: { n: 5 } } }).pct, 50);
+  assert.equal(A.pontuar({ objeto: 'Firewall' }, null, A.limparPerfil(null)), null);
+});
+test('lê o texto com página e esconde dado pessoal', () => {
+  const r = A.lerTexto(['capa', 'Contato fulano@orgao.gov.br CPF 123.456.789-09 sobre solução de SIEM. A empresa deve ter ISO 27001.']);
+  assert.equal(r.caps.siem.pagina, 2); assert.deepEqual(r.selos, ['ISO 27001']); assert.doesNotMatch(r.caps.siem.trecho, /fulano@|123\.456/);
+});
+test('abre DOCX e recusa o que não conhece', async () => {
+  const zlib = require('node:zlib'), nome = Buffer.from('word/document.xml'), xml = Buffer.from('<w:p><w:t>Firewall &amp; SIEM</w:t></w:p>'), z = zlib.deflateRawSync(xml);
+  const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50); l.writeUInt16LE(8, 8); l.writeUInt16LE(nome.length, 26);
+  const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50); c.writeUInt16LE(8, 10); c.writeUInt32LE(z.length, 20); c.writeUInt32LE(xml.length, 24); c.writeUInt16LE(nome.length, 28);
+  const f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50); f.writeUInt16LE(1, 10); f.writeUInt32LE(30 + nome.length + z.length, 16);
+  assert.match((await paginas(Buffer.concat([l, nome, z, c, nome, f])))[0], /Firewall & SIEM/);
+  assert.deepEqual(await paginas(Buffer.from('Rar!....')), []);
+});
