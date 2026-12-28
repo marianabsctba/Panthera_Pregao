@@ -1,7 +1,9 @@
 'use strict';
 const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const desescapar = (t) => String(t || '').replace(/&(#x?[\da-f]+|\w+);/gi, (tudo, c) => (c[0] === '#' ? String.fromCodePoint(/^#x/i.test(c) ? parseInt(c.slice(2), 16) : +c.slice(1)) : ENTIDADES[c.toLowerCase()] ?? tudo));
-const limpar = (t) => String(t || '').replace(/^\s*(\[[^\]]{2,40}\]\s*-?\s*)+/, '').replace(/\s+/g, ' ').trim();
+/* Alguns órgãos publicam o texto com o acento codificado duas vezes: "NÃ£o" volta a ser "Não". */
+const consertar = (t) => t.replace(/[\u00c2-\u00df][\u0080-\u00bf]|[\u00e0-\u00ef][\u0080-\u00bf]{2}/g, (s) => { const c = Buffer.from(s, 'latin1').toString('utf8'); return c.includes('\ufffd') ? s : c; });
+const limpar = (t) => consertar(String(t || '')).replace(/^\s*(\[[^\]]{2,40}\]\s*-?\s*)+/, '').replace(/\s+/g, ' ').trim();
 /* O PNCP usa o horário de Brasília sem fuso; aqui também. */
 const brasilia = (d = new Date()) => d.toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace(' ', 'T');
 const diasEntre = (a, b) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 864e5);
