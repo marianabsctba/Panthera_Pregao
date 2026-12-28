@@ -1,8 +1,9 @@
 name: Atualizar licitações
 on:
   schedule:
-    - cron: '17 9 * * *'  # 6h17 em Brasília
-    - cron: '17 22 * * *' # 19h17 em Brasília
+    # O GitHub atrasa ou pula agendamentos. Há várias tentativas por turno e só a primeira que chegar lê (robo/turno.js).
+    - cron: '7,37 7-11 * * *'  # das 4h07 às 8h37 em Brasília
+    - cron: '7,37 21-23 * * *' # das 18h07 às 20h37 em Brasília
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,27 +13,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - id: turno
+        run: node robo/turno.js
       - run: npm run atualizar
+        if: steps.turno.outputs.ler == 'true'
         env:
           UV_THREADPOOL_SIZE: 32
       - name: Ler TRs e editais
+        if: steps.turno.outputs.ler == 'true'
         run: |
           command -v pdftotext || (sudo apt-get update -q && sudo apt-get install -y -q poppler-utils)
           npm run exigencias
         env:
           UV_THREADPOOL_SIZE: 32
       - run: npm run teste
+        if: steps.turno.outputs.ler == 'true'
       - name: Gravar a leitura
+        if: steps.turno.outputs.ler == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dados
           git diff --cached --quiet || (git commit -m "chore: atualiza licitações" && git pull --rebase && git push)
       - name: Enviar o boletim
+        if: steps.turno.outputs.ler == 'true'
         env:
           EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
           EMAIL_SENHA_APP: ${{ secrets.EMAIL_SENHA_APP }}
