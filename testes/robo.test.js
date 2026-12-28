@@ -114,3 +114,48 @@ test('abre DOCX e recusa o que não conhece', async () => {
   assert.match((await paginas(Buffer.concat([l, nome, z, c, nome, f])))[0], /Firewall & SIEM/);
   assert.deepEqual(await paginas(Buffer.from('Rar!....')), []);
 });
+
+test('cada turno é lido uma vez, mesmo com atraso do GitHub', () => {
+  const { falta } = require('../robo/turno.js');
+  assert.equal(falta('2026-12-27T23:11:27', '2026-12-28T04:07:00'), true);
+  assert.equal(falta('2026-12-28T04:08:00', '2026-12-28T13:17:00'), false);
+  assert.equal(falta('2026-12-28T13:17:00', '2026-12-28T18:07:00'), true);
+  assert.equal(falta('2026-12-28T18:08:00', '2026-12-29T00:40:00'), false);
+  assert.equal(falta('2026-12-28T13:17:00', '2026-12-29T00:40:00'), true);
+  assert.equal(falta(null, '2026-12-28T04:07:00'), true);
+});
+
+test('prazo de impugnação conta 3 dias úteis e pula feriados', () => {
+  const { prazoDeImpugnacao, diasUteisAntes } = require('../js/regras.js'), l = { data: '2027-01-21T09:00:00', fonte: 'pncp', modalidade: 'Pregão - Eletrônico' };
+  assert.equal(prazoDeImpugnacao(l), '2027-01-18');
+  assert.equal(diasUteisAntes('2027-01-18T09:00', 3), '2027-01-13');
+  assert.equal(diasUteisAntes('2027-01-05T09:00', 3), '2026-12-29');
+  assert.equal(diasUteisAntes('2027-02-11T09:00', 3), '2027-02-04');
+  assert.equal(diasUteisAntes('2027-03-29T09:00', 1), '2027-03-25');
+  assert.equal(prazoDeImpugnacao({ ...l, modalidade: 'Dispensa' }), null);
+  assert.equal(prazoDeImpugnacao({ ...l, fonte: 'petrobras' }), null);
+  assert.equal(prazoDeImpugnacao({ ...l, data: null }), null);
+});
+
+test('novidade é o que ainda não foi visto ou mudou depois', () => {
+  const { novidade, marca } = require('../js/regras.js'), l = { id: 'a', eventos: [] }, mudou = { id: 'a', eventos: [{ quando: '2026-12-28T10:00:00', tipo: 'adiada' }] };
+  assert.equal(novidade(l, {}), 'nova');
+  assert.equal(novidade(l, { a: marca(l) }), null);
+  assert.equal(novidade(mudou, { a: marca(l) }), 'mudou');
+  assert.equal(novidade(mudou, { a: marca(mudou) }), null);
+});
+
+test('cópia de segurança só aceita o que tem a forma certa', () => {
+  const { limparAcompanhadas, limparIds } = require('../js/regras.js'), real = JSON.parse(fs.readFileSync(path.join(__dirname, '../dados/licitacoes.json'), 'utf8')).licitacoes;
+  for (const l of real) assert.ok(limparAcompanhadas({ [l.id]: { etapa: 'participar', copia: l } })[l.id]?.copia, l.id);
+  const x = limparAcompanhadas({ 'a-1': { etapa: 'inventada', anotacao: 5, copia: { id: 'a-1' } }, '<b>': {}, 'b-2': null });
+  assert.deepEqual(x, { 'a-1': { etapa: 'analisando', anotacao: '', copia: null } });
+  assert.deepEqual(limparAcompanhadas([1]), {});
+  assert.deepEqual(limparIds(['a-1', 'a-1', 3, '<b>']), ['a-1']);
+  assert.deepEqual(limparIds('x'), []);
+});
+
+test('conserta acento codificado duas vezes e não mexe no que está certo', () => {
+  assert.equal(limpar('AQUISI\u00c3\u0087\u00c3\u0083O PARA C\u00c3\u0082MARA, N\u00c2\u00ba 5'), 'AQUISIÇÃO PARA CÂMARA, Nº 5');
+  for (const certo of ['AQUISIÇÃO DE SOLUÇÃO Nº 5, 12ª GERAÇÃO', 'IRMÃ ÂNGELA “São João”']) assert.equal(limpar(certo), certo);
+});

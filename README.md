@@ -4,13 +4,14 @@ Radar de licitações públicas de cibersegurança, segurança da informação e
 
 ## Como funciona
 
-- `robo/atualizar.js` roda às 6h17 e às 19h17 no GitHub Actions. O GitHub pode atrasar alguns minutos.
+- `robo/atualizar.js` roda de manhã e à noite no GitHub Actions. Como o GitHub atrasa agendamentos, há várias tentativas por turno, e `robo/turno.js` deixa só a primeira ler.
 - `robo/fontes/` tem um leitor por portal: PNCP, Portal de Compras Públicas, Petronect (Petrobras) e Sanepar. Se um falhar, os outros seguem e ficam os dados anteriores dele.
 - `robo/triagem.js` tem os termos de busca e as regras que decidem o que entra e em qual área.
 - `robo/mudancas.js` compara cada leitura com a anterior e lê o histórico oficial: adiada, antecipada, suspensa, revogada, anulada, retomada e editada.
 - `robo/email.js` envia o boletim depois de cada leitura.
 - `dados/licitacoes.json` é o resultado. `dados/fora.json` guarda o que já foi recusado, para não ler de novo.
-- A página é estática e sem rastreio. As licitações salvas e as excluídas ficam só no navegador de cada pessoa.
+- A página é estática e sem rastreio. O que cada pessoa acompanha, anota ou exclui fica só no navegador dela.
+- `js/regras.js` calcula o prazo de impugnação, decide o que é novidade e valida a cópia de segurança.
 
 ## E-mail
 
